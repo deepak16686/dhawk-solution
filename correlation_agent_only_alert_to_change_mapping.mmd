@@ -1,0 +1,96 @@
+flowchart LR
+  %% Correlation Agent Only - Alert to Change Mapping
+
+  subgraph INPUT["1. Input"]
+    SIT["Moogsoft Situation<br/>situation_id, alert_ids, service, CI, environment, timestamps"]
+    NOISE["Noise Agent Result<br/>noise_score > 0 or uncertain"]
+    ID["Alert Identity<br/>Dynatrace entity, Splunk app/source, APM service, K8s namespace, CMDB CI"]
+    SIG["Alert Signature<br/>error pattern, metric/synthetic failure, endpoint, impact"]
+  end
+
+  subgraph RUNTIME["2. Semantic Kernel Runtime"]
+    FOUNDRY["MS AI Foundry Model<br/>reasoning + explanation"]
+    SK["Semantic Kernel Correlation Agent<br/>Kernel + plugins + AgentRun trace"]
+    PROMPT["Prompt Contract<br/>JSON output, evidence vs inference, no execution"]
+    PLUGINS["Plugins<br/>RepoDeployment, ChangeMgmt, CMDB, HawkAIContext, Audit"]
+  end
+
+  subgraph SOURCES["3. Read-only Data Sources"]
+    APP["Application Repos<br/>GitLab/GitHub/ADO commits and changed files"]
+    DEP["Deployment Records<br/>CI/CD pipeline, release, timestamp, rollback"]
+    CFG["Config Repos<br/>Helm, app config, flags, routing"]
+    IAC["IaC Repos<br/>Terraform, Bicep, ARM, infra, scale, identity"]
+    CHG["Change Tickets<br/>CR/CAB, window, impacted CI, approver"]
+    TOPO["CMDB / Topology<br/>owner, dependency, business criticality"]
+    HIST["Historical Incidents / RCA<br/>similar alert and previous outcome"]
+  end
+
+  subgraph SCORE["4. Correlation Logic"]
+    F1["Service ↔ repo match<br/>25%"]
+    F2["Deployment time proximity<br/>20%"]
+    F3["Config / IaC relevance<br/>15%"]
+    F4["Change-ticket linkage<br/>15%"]
+    F5["Owner / component mapping<br/>15%"]
+    F6["Historical similarity<br/>10%"]
+    CS["Correlation Score<br/>0-100 change-linkage score only"]
+  end
+
+  subgraph OUTPUT["5. Output"]
+    Z["Score = 0<br/>No direct change link; continue non-change RCA"]
+    P["Score > 0<br/>Attach matched repo/deploy/config/IaC/CR evidence"]
+    A["Ambiguous<br/>Route forward with warning"]
+    N["Next Route<br/>Diagnostic / RAG Agent + Evidence Pack"]
+  end
+
+  subgraph SAVE["6. Saved Records"]
+    CR["CorrelationResult"]
+    SB["ScoreBreakdown"]
+    MC["MatchedChange"]
+    TC["ToolCall Logs"]
+    EP["Evidence Pack Input"]
+    NR["Next Route Payload"]
+  end
+
+  SIT --> SK
+  NOISE --> SK
+  ID --> SK
+  SIG --> SK
+  FOUNDRY --> SK
+  SK --> PROMPT --> PLUGINS
+
+  PLUGINS --> APP
+  PLUGINS --> DEP
+  PLUGINS --> CFG
+  PLUGINS --> IAC
+  PLUGINS --> CHG
+  PLUGINS --> TOPO
+  PLUGINS --> HIST
+
+  APP --> F1
+  DEP --> F2
+  CFG --> F3
+  IAC --> F3
+  CHG --> F4
+  TOPO --> F5
+  HIST --> F6
+
+  F1 --> CS
+  F2 --> CS
+  F3 --> CS
+  F4 --> CS
+  F5 --> CS
+  F6 --> CS
+
+  CS -->|0| Z
+  CS -->|>0| P
+  CS -->|partial/conflicting| A
+  Z --> N
+  P --> N
+  A --> N
+
+  CS --> CR
+  CS --> SB
+  P --> MC
+  PLUGINS --> TC
+  N --> EP
+  N --> NR
